@@ -1,0 +1,20 @@
+# Kafka UI: administración de brokers, tópicos, mensajes y consumer groups en http://localhost:8085
+# Levantar primero el clúster (../docker-compose.yml), que crea la red pedidos360-kafka-net.
+name: pedidos360-kafka-ui
+
+services:
+  kafka-ui:
+    image: provectuslabs/kafka-ui:v0.7.2
+    container_name: kafka-ui
+    restart: unless-stopped
+    ports: ["8085:8080"]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: pedidos360
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka1:9092,kafka2:9092,kafka3:9092
+      DYNAMIC_CONFIG_ENABLED: "false"
+      JAVA_OPTS: "-Xms128m -Xmx384m"
+
+networks:
+  default:
+    name: pedidos360-kafka-net
+    external: true
