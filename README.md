@@ -14,6 +14,9 @@ clúster RabbitMQ de 2 nodos (productores, consumidores, DLQ y microservicio adm
 | `ms-pedidos360-catalog` | 8082 | CRUD de productos y control de stock |
 | `ms-pedidos360-notify` | — (sin puerto) | Consume las colas de RabbitMQ (email, cocina, boleta) y las DLQ |
 | `ms-pedidos360-mqadmin` | 8083 | Crea y elimina colas, exchanges y bindings de RabbitMQ (solo rol Admin) |
+| `ms-pedidos360-report` | 8084 | Consume `orders.events` y calcula los KPIs (solo lectura) |
+| `ms-pedidos360-kafkaadmin` | 8086 | Administra tópicos y consumer groups de Kafka (solo rol Admin) |
+| `ms-pedidos360-audit` | 8087 | Consume `audit.timeline` y expone la línea de tiempo (solo lectura) |
 
 Los tres microservicios validan el JWT de forma independiente (issuer, audience, firma y
 expiración) y aplican autorización por rol (`Admin`, `Operador`, `Cliente`, `Auditor`) vía
@@ -50,6 +53,19 @@ Cómo viaja un mensaje: al cambiar un pedido de estado, `orders` guarda en la ba
 del commit**, publica en `cmd.direct`. `notify` lo consume con ACK manual; si falla va a la DLQ
 de esa cola y un listener de DLQ deja el detalle en el log. La checklist contra la guía de
 evaluación está en [docs/EA2-checklist.md](docs/EA2-checklist.md).
+
+## 1c. Kafka (3 Zookeeper, 3 brokers y Kafka UI)
+
+```bash
+cd infra/kafka
+cp .env.example .env
+docker compose up -d
+docker compose -f ui/docker-compose.yml up -d
+```
+
+Al cambiar un pedido, `orders` publica en `orders.events` y `audit.timeline`; `report` y `audit` los
+consumen. Kafka UI en [http://localhost:8085](http://localhost:8085). Detalle en
+[infra/kafka/README.md](infra/kafka/README.md) y [docs/EP3-kafka-checklist.md](docs/EP3-kafka-checklist.md).
 
 ## 2. Azure AD — qué crear en el portal
 
@@ -133,6 +149,9 @@ mvn -pl ms-pedidos360-catalog spring-boot:run   # 8082
 mvn -pl ms-pedidos360-orders  spring-boot:run   # 8081 (declara exchanges, colas y bindings)
 mvn -pl ms-pedidos360-notify  spring-boot:run   # consume las colas y las DLQ
 mvn -pl ms-pedidos360-mqadmin spring-boot:run   # 8083
+mvn -pl ms-pedidos360-report  spring-boot:run   # 8084
+mvn -pl ms-pedidos360-audit   spring-boot:run   # 8087
+mvn -pl ms-pedidos360-kafkaadmin spring-boot:run   # 8086
 mvn -pl ms-pedidos360-bff     spring-boot:run   # 8080
 npm start --prefix ../frontend-pedidos360       # 4200
 ```
@@ -158,13 +177,17 @@ backend/
   ms-pedidos360-catalog/   Productos y stock
   ms-pedidos360-notify/    Consumidores RabbitMQ (ACK manual, reintento, DLQ) y listener de DLQ
   ms-pedidos360-mqadmin/   Administrador de RabbitMQ (RabbitAdminService, validación, solo Admin)
+  ms-pedidos360-report/    Consumidor de orders.events: KPIs
+  ms-pedidos360-audit/     Consumidor de audit.timeline: línea de tiempo
+  ms-pedidos360-kafkaadmin/ Administrador de Kafka
 infra/
   db/                      docker-compose de MySQL + phpMyAdmin
   mq/                      docker-compose del clúster RabbitMQ (rabbit1 + rabbit2) y políticas
-docs/                      Diagrama de flujo y checklist contra la guía EA2
+  kafka/                   docker-compose de 3 Zookeeper + 3 brokers; Kafka UI en ui/
+docs/                      Diagrama de flujo y checklists de las entregas
 ```
 
 ## Pendiente
 
-- Kafka (auditoría/reportería) y despliegue completo en AWS (EC2 + API Gateway); ver
-  [docs/EA2-checklist.md](docs/EA2-checklist.md) para lo que falta de la guía actual.
+- Despliegue completo en AWS (EC2 + API Gateway); ver
+  [docs/EP3-kafka-checklist.md](docs/EP3-kafka-checklist.md).
