@@ -8,11 +8,17 @@ import cl.duocuc.pedidos360.orders.domain.OrderStatus;
 import cl.duocuc.pedidos360.orders.dto.CreateOrderRequest;
 import cl.duocuc.pedidos360.orders.dto.OrderItemRequest;
 import cl.duocuc.pedidos360.orders.exception.InvalidOrderTransitionException;
+import cl.duocuc.pedidos360.orders.events.AuditEvent;
+import cl.duocuc.pedidos360.orders.events.OrderEvent;
+import cl.duocuc.pedidos360.orders.messaging.kafka.ActorContext;
+import cl.duocuc.pedidos360.orders.messaging.kafka.OrderEventFactory;
+import cl.duocuc.pedidos360.orders.messaging.kafka.OrderEventPublisher;
 import cl.duocuc.pedidos360.orders.messaging.producer.OrderCommandProducer;
 import cl.duocuc.pedidos360.orders.repository.OrderRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -44,11 +50,15 @@ class OrderServiceTest {
     @Mock
     private OrderCommandProducer orderCommandProducer;
 
+    @Mock
+    private OrderEventPublisher eventPublisher;
+
     private OrderService orderService;
 
     @BeforeEach
     void setUp() {
-        orderService = new OrderService(orderRepository, catalogClient, orderCommandProducer);
+        orderService = new OrderService(orderRepository, catalogClient, orderCommandProducer,
+                new OrderEventFactory(new ActorContext()), eventPublisher);
     }
 
     @Test
@@ -146,6 +156,25 @@ class OrderServiceTest {
         }
 
         verifyNoInteractions(orderCommandProducer);
+    }
+
+    @Test
+    void cadaCambioDeEstadoPublicaElEventoDeNegocioYElDeAuditoria() {
+        Order order = orderConEstado(OrderStatus.CREADO);
+        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        orderService.changeStatus(1L, OrderStatus.ACEPTADO);
+
+        ArgumentCaptor<OrderEvent> event = ArgumentCaptor.forClass(OrderEvent.class);
+        ArgumentCaptor<AuditEvent> audit = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(eventPublisher).publish(event.capture());
+        verify(eventPublisher).publish(audit.capture());
+        assertThat(event.getValue().eventType()).isEqualTo("OrderAccepted");
+        assertThat(event.getValue().previousStatus()).isEqualTo("CREADO");
+        assertThat(event.getValue().status()).isEqualTo("ACEPTADO");
+        assertThat(audit.getValue().entityId()).isEqualTo(1L);
+        assertThat(audit.getValue().traceId()).isEqualTo(event.getValue().traceId());
     }
 
     private Order orderConEstado(OrderStatus status) {

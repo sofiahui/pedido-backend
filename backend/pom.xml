@@ -18,6 +18,9 @@
         <module>ms-pedidos360-catalog</module>
         <module>ms-pedidos360-notify</module>
         <module>ms-pedidos360-mqadmin</module>
+        <module>ms-pedidos360-report</module>
+        <module>ms-pedidos360-audit</module>
+        <module>ms-pedidos360-kafkaadmin</module>
     </modules>
 
     <properties>

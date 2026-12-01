@@ -17,6 +17,12 @@ downstream:
     base-url: ${CATALOG_SERVICE_URL:http://54.160.14.153:8082}
   mqadmin:
     base-url: ${MQADMIN_SERVICE_URL:http://localhost:8083}
+  report:
+    base-url: ${REPORT_SERVICE_URL:http://localhost:8084}
+  audit:
+    base-url: ${AUDIT_SERVICE_URL:http://localhost:8087}
+  kafkaadmin:
+    base-url: ${KAFKAADMIN_SERVICE_URL:http://localhost:8086}
 
 springdoc:
   swagger-ui:

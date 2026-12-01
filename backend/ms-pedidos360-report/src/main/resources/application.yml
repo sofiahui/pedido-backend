@@ -1,0 +1,59 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: ms-pedidos360-report
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:pedidos360_report}?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=utf8
+    username: ${DB_USER:pedidos360}
+    password: ${DB_PASSWORD:pedidos360}
+    hikari:
+      connection-timeout: 5000      # si la base cae, cada intento falla rápido y se reintenta
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:19092,localhost:29092,localhost:39092}
+    consumer:
+      # Todas las instancias de este servicio comparten el grupo y se reparten las particiones.
+      group-id: report-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      max-poll-records: 50
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
+        spring.json.value.default.type: cl.duocuc.pedidos360.report.events.OrderEvent
+        spring.json.use.type.headers: false
+        partition.assignment.strategy: org.apache.kafka.clients.consumer.CooperativeStickyAssignor
+    producer:
+      # Solo se usa para publicar en el Dead Letter Topic.
+      acks: all
+    listener:
+      concurrency: ${KAFKA_CONCURRENCY:3}   # 3 consumidores en el grupo, uno por partición
+      ack-mode: record                      # confirma el offset después de procesar cada mensaje
+
+app:
+  kafka:
+    topic: orders.events
+    retry:
+      attempts: 3
+      interval-ms: 1000
+
+azure:
+  tenant-id: ${AZURE_TENANT_ID:391785ea-8a93-4b03-aa6f-34f76498a5ad}
+  audience: ${AZURE_API_AUDIENCE:9f968a39-1844-4166-ada1-5833116eda90}
+  roles-claim: ${AZURE_ROLES_CLAIM:roles}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

@@ -1,0 +1,14 @@
+spring:
+  kafka:
+    bootstrap-servers: localhost:1
+
+app:
+  admin:
+    protected-topics:
+      - orders.events
+      - audit.timeline
+
+azure:
+  tenant-id: test-tenant-id
+  audience: test-client-id
+  roles-claim: roles

@@ -1,0 +1,35 @@
+server:
+  port: 8086
+
+spring:
+  application:
+    name: ms-pedidos360-kafkaadmin
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:19092,localhost:29092,localhost:39092}
+    admin:
+      properties:
+        request.timeout.ms: 10000
+        default.api.timeout.ms: 12000
+
+app:
+  admin:
+    protected-topics:
+      - orders.events
+      - audit.timeline
+      - orders.events.DLT
+      - audit.timeline.DLT
+
+azure:
+  tenant-id: ${AZURE_TENANT_ID:391785ea-8a93-4b03-aa6f-34f76498a5ad}
+  audience: ${AZURE_API_AUDIENCE:9f968a39-1844-4166-ada1-5833116eda90}
+  roles-claim: ${AZURE_ROLES_CLAIM:roles}
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

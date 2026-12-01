@@ -10,6 +10,8 @@ import cl.duocuc.pedidos360.orders.dto.OrderItemRequest;
 import cl.duocuc.pedidos360.orders.exception.InvalidOrderTransitionException;
 import cl.duocuc.pedidos360.orders.exception.OrderNotFoundException;
 import cl.duocuc.pedidos360.orders.repository.OrderRepository;
+import cl.duocuc.pedidos360.orders.messaging.kafka.OrderEventFactory;
+import cl.duocuc.pedidos360.orders.messaging.kafka.OrderEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -49,15 +51,22 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final CatalogClient catalogClient;
 
-    public OrderService(
-        OrderRepository orderRepository,
-        CatalogClient catalogClient,
-        OrderCommandProducer orderCommandProducer) {
+    private final OrderEventFactory eventFactory;
+    private final OrderEventPublisher eventPublisher;
 
-    this.orderRepository = orderRepository;
-    this.catalogClient = catalogClient;
-    this.orderCommandProducer = orderCommandProducer;
-}
+    public OrderService(
+            OrderRepository orderRepository,
+            CatalogClient catalogClient,
+            OrderCommandProducer orderCommandProducer,
+            OrderEventFactory eventFactory,
+            OrderEventPublisher eventPublisher) {
+
+        this.orderRepository = orderRepository;
+        this.catalogClient = catalogClient;
+        this.orderCommandProducer = orderCommandProducer;
+        this.eventFactory = eventFactory;
+        this.eventPublisher = eventPublisher;
+    }
 
     @Transactional
     public Order createOrder(String customerId, CreateOrderRequest request) {
@@ -77,7 +86,9 @@ public class OrderService {
         }
 
         order.recalculateTotal();
-        return orderRepository.save(order);
+        Order saved = orderRepository.save(order);
+        publishEvents(saved, null);
+        return saved;
     }
 
     @Transactional(readOnly = true)
@@ -122,6 +133,7 @@ public Order changeStatus(Long id, OrderStatus newStatus) {
     // Los comandos de RabbitMQ se publican SOLO si la transacción hace commit: así nunca sale
     // un correo, ticket o boleta de un cambio de estado que no quedó guardado en la base.
     publishAfterCommit(() -> publishCommands(saved, newStatus));
+    publishEvents(saved, current);
 
     return saved;
 }
@@ -142,6 +154,15 @@ public Order changeStatus(Long id, OrderStatus newStatus) {
         if (newStatus == OrderStatus.ENTREGADO) {
             orderCommandProducer.sendInvoice(orderId, Map.of("orderId", saved.getId()));
         }
+    }
+
+    /** Eventos de Kafka (streaming). Se construyen dentro de la transacción y se publican tras el commit. */
+    private void publishEvents(Order saved, OrderStatus previous) {
+        OrderEventFactory.Events events = eventFactory.from(saved, previous);
+        publishAfterCommit(() -> {
+            eventPublisher.publish(events.order());
+            eventPublisher.publish(events.audit());
+        });
     }
 
     /** Ejecuta la acción tras el commit; si no hay transacción activa (p. ej. en tests), la ejecuta de inmediato. */

@@ -10,3 +10,9 @@ downstream:
     base-url: http://localhost:8082
   mqadmin:
     base-url: http://localhost:8083
+  report:
+    base-url: http://localhost:8084
+  audit:
+    base-url: http://localhost:8087
+  kafkaadmin:
+    base-url: http://localhost:8086
