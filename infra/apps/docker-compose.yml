@@ -1,0 +1,112 @@
+# Los 8 microservicios de Pedidos360. RabbitMQ (../mq) y Kafka (../kafka) se levantan aparte,
+# normalmente en otra EC2; aquí solo se indica dónde están (archivo .env).
+#
+#   cp .env.example .env   (completar)   ->   docker compose up -d --build
+#
+# Sin base de datos en la nube (solo para pruebas):  docker compose --profile mysql-local up -d --build
+name: pedidos360-apps
+
+x-servicio: &servicio
+  restart: unless-stopped
+
+# Si se usa la base local, esperar a que esté lista (con RDS este bloque no hace nada).
+x-espera-db: &espera-db
+  depends_on:
+    mysql: { condition: service_healthy, required: false }
+
+x-entorno: &entorno
+  # Límite de memoria por servicio para que los 8 quepan en una instancia de 8 GB.
+  JAVA_TOOL_OPTIONS: "-Xms64m -Xmx256m"
+  AZURE_TENANT_ID: ${AZURE_TENANT_ID:-391785ea-8a93-4b03-aa6f-34f76498a5ad}
+  AZURE_API_AUDIENCE: ${AZURE_API_AUDIENCE:-9f968a39-1844-4166-ada1-5833116eda90}
+
+x-db: &db
+  DB_HOST: ${DB_HOST:?defina DB_HOST en .env (endpoint de RDS, o "mysql" con --profile mysql-local)}
+  DB_PORT: ${DB_PORT:-3306}
+  DB_USER: ${DB_USER:?defina DB_USER en .env}
+  DB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD en .env}
+
+x-rabbit: &rabbit
+  RABBITMQ_ADDRESSES: ${RABBITMQ_ADDRESSES:?defina RABBITMQ_ADDRESSES en .env}
+  RABBITMQ_USER: ${RABBITMQ_USER:?defina RABBITMQ_USER en .env}
+  RABBITMQ_PASS: ${RABBITMQ_PASS:?defina RABBITMQ_PASS en .env}
+
+x-kafka: &kafka
+  KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:?defina KAFKA_BOOTSTRAP_SERVERS en .env}
+
+services:
+  bff:
+    <<: *servicio
+    build: { context: ../../backend, args: { SERVICE: ms-pedidos360-bff } }
+    ports: ["8080:8080"]          # único puerto que necesita el API Gateway
+    environment:
+      <<: *entorno
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?defina CORS_ALLOWED_ORIGINS en .env}
+      ORDERS_SERVICE_URL: http://orders:8081
+      CATALOG_SERVICE_URL: http://catalog:8082
+      MQADMIN_SERVICE_URL: http://mqadmin:8083
+      REPORT_SERVICE_URL: http://report:8084
+      AUDIT_SERVICE_URL: http://audit:8087
+      KAFKAADMIN_SERVICE_URL: http://kafkaadmin:8086
+
+  orders:
+    <<: [*servicio, *espera-db]
+    build: { context: ../../backend, args: { SERVICE: ms-pedidos360-orders } }
+    environment:
+      <<: [*entorno, *db, *rabbit, *kafka]
+      CATALOG_SERVICE_URL: http://catalog:8082
+
+  catalog:
+    <<: [*servicio, *espera-db]
+    build: { context: ../../backend, args: { SERVICE: ms-pedidos360-catalog } }
+    environment:
+      <<: [*entorno, *db]
+
+  notify:
+    <<: *servicio
+    build: { context: ../../backend, args: { SERVICE: ms-pedidos360-notify } }
+    environment:
+      <<: [*entorno, *rabbit]
+      # false = los mensajes fallidos se quedan en las DLQ para mostrarlos en el panel.
+      RABBIT_DLQ_LISTENER_ENABLED: ${RABBIT_DLQ_LISTENER_ENABLED:-true}
+
+  mqadmin:
+    <<: *servicio
+    build: { context: ../../backend, args: { SERVICE: ms-pedidos360-mqadmin } }
+    environment:
+      <<: [*entorno, *rabbit]
+
+  report:
+    <<: [*servicio, *espera-db]
+    build: { context: ../../backend, args: { SERVICE: ms-pedidos360-report } }
+    environment:
+      <<: [*entorno, *db, *kafka]
+
+  audit:
+    <<: [*servicio, *espera-db]
+    build: { context: ../../backend, args: { SERVICE: ms-pedidos360-audit } }
+    environment:
+      <<: [*entorno, *db, *kafka]
+
+  kafkaadmin:
+    <<: *servicio
+    build: { context: ../../backend, args: { SERVICE: ms-pedidos360-kafkaadmin } }
+    environment:
+      <<: [*entorno, *kafka]
+
+  # Alternativa a la base de datos en la nube. NO cuenta como "base de datos cloud" en la pauta.
+  mysql:
+    <<: *servicio
+    profiles: ["mysql-local"]
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD en .env}
+    volumes: ["mysql_data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  mysql_data:

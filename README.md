@@ -69,8 +69,8 @@ consumen. Kafka UI en [http://localhost:8085](http://localhost:8085). Detalle en
 
 ## 2. Azure AD — qué crear en el portal
 
-Hoy el código apunta a placeholders (`CHANGE_ME_...`). Para dejarlo funcionando de verdad
-hacen falta **dos** App Registrations en el mismo tenant:
+El código ya trae los identificadores del tenant del equipo (no son secretos). Para usar otro
+tenant hacen falta **dos** App Registrations:
 
 ### 2.1 App Registration de la API ("Pedidos360-API")
 
@@ -112,15 +112,11 @@ Frontend — editar `frontend-pedidos360/src/environments/environment.developmen
 azureAd: {
   clientId: '<SPA_CLIENT_ID>',
   tenantId: '<tenant-id>',
-  redirectUri: 'http://localhost:4200/auth/callback',
-  postLogoutRedirectUri: 'http://localhost:4200/login',
+  redirectUri: `${window.location.origin}/auth/callback`,   // local o nube
+  postLogoutRedirectUri: `${window.location.origin}/login`,
   apiScope: 'api://<API_CLIENT_ID>/access_as_user',
 }
 ```
-
-Sin estos valores reales, tanto el backend como el frontend igual **arrancan y compilan**
-(el `JwtDecoder` del backend es perezoso; el login del frontend simplemente redirige a un
-tenant inexistente y Azure AD responde con un error controlado, lo que ya probé).
 
 ## 3. Compilar y probar
 
@@ -158,7 +154,7 @@ npm start --prefix ../frontend-pedidos360       # 4200
 
 Variables útiles: `RABBITMQ_ADDRESSES=host1:5672,host2:5673` (los dos nodos del clúster; si no se
 define se usa `RABBITMQ_HOST`/`RABBITMQ_PORT`), `RABBITMQ_USER`, `RABBITMQ_PASS`,
-`MQADMIN_SERVICE_URL` (para el BFF).
+`MQADMIN_SERVICE_URL` (para el BFF) y `CORS_ALLOWED_ORIGINS` (orígenes permitidos en el BFF).
 
 - Frontend: [http://localhost:4200](http://localhost:4200)
 - Swagger de cada microservicio: `http://localhost:<puerto>/swagger-ui.html`
@@ -184,10 +180,13 @@ infra/
   db/                      docker-compose de MySQL + phpMyAdmin
   mq/                      docker-compose del clúster RabbitMQ (rabbit1 + rabbit2) y políticas
   kafka/                   docker-compose de 3 Zookeeper + 3 brokers; Kafka UI en ui/
+  apps/                    docker-compose de los 8 microservicios (despliegue en la nube)
 docs/                      Diagrama de flujo y checklists de las entregas
 ```
 
-## Pendiente
+## 5. Despliegue en la nube
 
-- Despliegue completo en AWS (EC2 + API Gateway); ver
-  [docs/EP3-kafka-checklist.md](docs/EP3-kafka-checklist.md).
+`backend/Dockerfile` construye cualquiera de los microservicios e
+[infra/apps/docker-compose.yml](infra/apps/docker-compose.yml) levanta los ocho; el frontend tiene su
+propio `docker-compose.yml` en el repositorio `pedido-frontend`. Las variables necesarias están en
+[infra/apps/.env.example](infra/apps/.env.example).
