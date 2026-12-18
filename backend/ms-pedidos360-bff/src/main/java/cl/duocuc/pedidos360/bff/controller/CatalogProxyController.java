@@ -22,13 +22,13 @@ public class CatalogProxyController {
     }
 
     @GetMapping("/products")
-    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR','CLIENTE')")
     public ResponseEntity<String> listProducts(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         return ProxySupport.forward(catalogRestClient.get().uri("/api/catalog/products"), authorization);
     }
 
     @GetMapping("/products/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR','CLIENTE')")
     public ResponseEntity<String> getProduct(@PathVariable String id,
                                               @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         return ProxySupport.forward(catalogRestClient.get().uri("/api/catalog/products/{id}", id), authorization);
@@ -56,5 +56,15 @@ public class CatalogProxyController {
     public ResponseEntity<String> deleteProduct(@PathVariable String id,
                                                  @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         return ProxySupport.forward(catalogRestClient.delete().uri("/api/catalog/products/{id}", id), authorization);
+    }
+
+    @PatchMapping("/products/{id}/stock")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR')")
+    public ResponseEntity<String> adjustStock(@PathVariable String id,
+                                               @RequestBody String body,
+                                               @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        return ProxySupport.forward(
+                ProxySupport.json(catalogRestClient.patch().uri("/api/catalog/products/{id}/stock", id)).body(body),
+                authorization);
     }
 }
