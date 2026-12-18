@@ -49,6 +49,10 @@ public class SecurityConfig {
     @Value("${azure.roles-claim}")
     private String rolesClaim;
 
+    /** Orígenes del frontend separados por coma (en la nube, la URL del API Gateway). */
+    @Value("${CORS_ALLOWED_ORIGINS:http://localhost:4200}")
+    private List<String> allowedOrigins;
+
     private final JsonAuthenticationEntryPoint authenticationEntryPoint;
     private final JsonAccessDeniedHandler accessDeniedHandler;
 
@@ -89,7 +93,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("http://localhost:4200"));
+        configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(List.of(
                 HttpMethod.GET.name(),
                 HttpMethod.POST.name(),

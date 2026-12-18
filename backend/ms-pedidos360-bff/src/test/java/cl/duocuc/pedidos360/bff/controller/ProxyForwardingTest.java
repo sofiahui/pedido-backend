@@ -122,6 +122,17 @@ class ProxyForwardingTest {
     }
 
     @Test
+    void elAjusteDeStockTambienSeExponePorElBff() {
+        CatalogProxyController controller = new CatalogProxyController(restClient);
+
+        controller.adjustStock("3", "{\"delta\":-1}", "Bearer abc");
+
+        assertThat(receivedUris).containsExactly("/api/catalog/products/3/stock");
+        assertThat(receivedContentTypes.get(0)).startsWith("application/json");
+        assertThat(receivedBodies).containsExactly("{\"delta\":-1}");
+    }
+
+    @Test
     void elAdministradorRecibeJsonYLosParametrosDelBinding() {
         AdminProxyController controller = new AdminProxyController(restClient);
 

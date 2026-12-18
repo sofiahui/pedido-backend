@@ -24,13 +24,13 @@ public class ProductController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR','CLIENTE')")
     public List<ProductResponse> list() {
         return productService.listProducts().stream().map(ProductController::toResponse).toList();
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR')")
+    @PreAuthorize("hasAnyRole('ADMIN','OPERADOR','CLIENTE')")
     public ProductResponse getOne(@PathVariable Long id) {
         return toResponse(productService.getProduct(id));
     }
